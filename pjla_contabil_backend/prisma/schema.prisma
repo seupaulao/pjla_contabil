@@ -1,0 +1,594 @@
+// ==========================================================
+// PRISMA SCHEMA - CONTABILIDADE
+// Convertido de PostgreSQL
+// ==========================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================================
+// ENUMS
+// ==========================================================
+
+enum LancamentoTipo {
+  D
+  C
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+// ==========================================================
+// EMPRESA
+// ==========================================================
+
+
+model TravaContabil {
+  id          String    @id @default(uuid()) @db.Uuid
+  empresaId   Int       @map("empresa_id")
+  ano        Int
+  mes       Int
+  isClosed    Boolean   @default(false) @map("is_closed")
+  closedAt    DateTime? @map("closed_at")
+
+  empresa     Empresa @relation(fields: [empresaId], references: [id])
+
+  @@map("trava_contabil")
+}
+
+model Empresa {
+  id          Int       @id @default(autoincrement())
+  cnpj        String
+  nome        String
+  uf          String?
+  municipio   String?
+  dataInicio  DateTime? @map("data_inicio") @db.Date
+  dataFim     DateTime? @map("data_fim") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at")
+  excluidoAt  DateTime? @map("excluido_at")
+
+  planoContas              PlanoContas[]
+  lancamentos              Lancamento[]
+  reportTemplates          ReportTemplate[]
+  tags                     Tag[]
+  reportVersions           ReportVersion[]
+  travaContabil            TravaContabil[]
+  certificadosDigitais     CertificadoDigital[]
+  ecdArquivos              EcdArquivo[]
+  spedEntregas             SpedEntrega[]
+  configuracao             EmpresaConfiguracao?
+  empresaUsuarios          EmpresaUsuario[]
+  // auditLogs                AuditLog[]
+
+  @@map("empresa")
+}
+
+// é apenas a pessoa que a empresa está realizando serviço.
+model Tomador {
+  id          Int       @id @default(autoincrement())
+  nome        String
+  cnpj        String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  notasFiscais NotaFiscal[]
+
+  @@map("tomadores")
+}
+
+model NotaFiscal {
+  id            Int       @id @default(autoincrement())
+  numero        Int
+  chave         String?
+  xml           String
+  xmlAssinado   String?
+  protocolo     String?
+  status        String
+  referencia    String
+  createdAt     DateTime @default(now())
+  valorTotal    Decimal? @db.Decimal(14, 2)
+  dataEmissao   DateTime? @db.Date
+  tomadorId     Int? @map("tomador_id")  // empresa tomadora do serviço
+  empresaId     Int? @map("empresa_id")  // empresa prestadora do serviço
+
+  tomador       Tomador? @relation(fields: [tomadorId], references: [id])
+
+  @@map("nota_fiscal")
+}
+
+
+// ==========================================================
+// PLANO DE CONTAS REFERENCIAL
+// ==========================================================
+
+model PlanoContasReferencial {
+  id                     Int       @id
+  codigo                 String
+  nome                   String
+  tipo                   String?
+  natureza               String?
+  nivel                  Int?
+  grupo                  String?
+  dreGrupo               String?  @map("dre_grupo")
+  fluxoCaixaTipo         String?  @map("fluxo_caixa_tipo")
+  createdAt              DateTime @default(now()) @map("created_at")
+  excludedAt             DateTime? @map("excluded_at")
+  parentId               Int? @map("parent_id")
+  parent                 PlanoContasReferencial? @relation("PlanoRefHierarchy", fields: [parentId], references: [id])
+  children               PlanoContasReferencial[] @relation("PlanoRefHierarchy")
+
+  planoContas            PlanoContas[]
+
+  @@map("plano_contas_referencial")
+}
+
+// ==========================================================
+// PLANO DE CONTAS
+// ==========================================================
+
+model PlanoContas {
+  id                          Int      @id @default(autoincrement())
+  empresaId                   Int?     @map("empresa_id")
+  planoContasReferencialId    Int?     @map("plano_contas_referencial_id")
+  codigo                      String
+  descricao                   String
+  tipo                        String?
+  natureza                    String?
+  nivel                       Int?
+  grupo                       String?
+  subgrupo                    String?
+  dreGrupo                    String?  @map("dre_grupo")
+  fluxoCaixaTipo              String?  @map("fluxo_caixa_tipo")
+  createdAt                   DateTime @default(now()) @map("created_at")
+  excluidoAt                  DateTime? @map("excluido_at")
+
+  // contaPaiId                  Int? @map("conta_pai_id")
+
+  empresa                     Empresa? @relation(fields: [empresaId], references: [id])
+  planoReferencial            PlanoContasReferencial? @relation(fields: [planoContasReferencialId], references: [id])
+
+  // contaPai                    PlanoContas? @relation("PlanoContasHierarchy", fields: [contaPaiId], references: [id])
+  // subContas                   PlanoContas[] @relation("PlanoContasHierarchy")
+
+  lancamentoItens             LancamentoItem[]
+  reportLineAccounts          ReportLineAccount[]
+  mapaDemonstracoes           MapaDemonstracoes[]
+  spedMappings                SpedMapping[]
+ // notasFiscais               NotaFiscal[]
+
+
+  @@map("plano_contas")
+}
+
+// ==========================================================
+// LANÇAMENTO
+// ==========================================================
+
+model Lancamento {
+  id          Int       @id @default(autoincrement())
+  empresaId   Int?      @map("empresa_id")
+  data        DateTime  @db.Date
+  historico   String?
+  tipo        String    @default("N")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  excluidoAt  DateTime? @map("excluido_at")
+
+  empresa      Empresa? @relation(fields: [empresaId], references: [id])
+  itens        LancamentoItem[]
+
+  @@index([data], map: "idx_lancamento_data")
+  @@map("lancamento")
+}
+
+model LancamentoItem {
+  id               Int             @id @default(autoincrement())
+  lancamentoId     Int?            @map("lancamento_id")
+  contaId          Int?            @map("conta_id")
+  tipo             LancamentoTipo
+  valor            Decimal         @db.Decimal(14, 2)
+
+  lancamento       Lancamento?     @relation(fields: [lancamentoId], references: [id], onDelete: Cascade)
+  conta            PlanoContas?    @relation(fields: [contaId], references: [id])
+
+  tags             LancamentoItemTag[]
+
+  @@index([contaId], map: "idx_lancamento_item_conta")
+  @@map("lancamento_item")
+}
+
+// ==========================================================
+// REPORT 
+// ==========================================================
+
+model ReportType {
+  id    String @id @default(uuid()) @db.Uuid
+  code  String @unique @db.VarChar(30)
+  name  String
+
+  reportTemplates ReportTemplate[]
+  reportVersions  ReportVersion[]
+
+  @@map("report_types")
+}
+
+model ReportTemplate {
+  id             String   @id @default(uuid()) @db.Uuid
+  empresaId      Int?     @map("empresa_id")
+  reportTypeId   String   @map("report_type_id") @db.Uuid
+  name           String
+  isDefault      Boolean  @default(false) @map("is_default")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  empresa         Empresa? @relation(fields: [empresaId], references: [id])
+  reportType      ReportType @relation(fields: [reportTypeId], references: [id])
+
+  lines           ReportTemplateLine[]
+  reportVersions  ReportVersion[]
+  configuracoes   EmpresaConfiguracao[]
+
+  @@map("report_templates")
+}
+
+model ReportTemplateLine {
+  id          String   @id @default(uuid()) @db.Uuid
+  templateId  String   @map("template_id") @db.Uuid
+  lineOrder   Int      @map("line_order")
+  code        String?
+  title       String
+  lineType    String   @map("line_type")
+  formula     String?
+  isBold      Boolean  @default(false) @map("is_bold")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  parentId    String? @map("parent_id") @db.Uuid
+
+  template    ReportTemplate @relation(fields: [templateId], references: [id])
+
+  parent      ReportTemplateLine? @relation("ReportLineHierarchy", fields: [parentId], references: [id])
+  children    ReportTemplateLine[] @relation("ReportLineHierarchy")
+
+  accounts    ReportLineAccount[]
+  
+  @@map("report_template_lines")
+}
+
+model ReportLineAccount {
+  id            String @id @default(uuid()) @db.Uuid
+  reportLineId  String @map("report_line_id") @db.Uuid
+  contaId       Int    @map("conta_id")
+
+  reportLine    ReportTemplateLine @relation(fields: [reportLineId], references: [id])
+  conta          PlanoContas?    @relation(fields: [contaId], references: [id])
+
+  @@map("report_line_accounts")
+}
+
+model ReportVersion {
+  id                String   @id @default(uuid()) @db.Uuid
+  empresaId         Int      @map("empresa_id")
+  reportTemplateId  String?  @map("report_template_id") @db.Uuid
+  reportTypeId      String?  @map("report_type_id") @db.Uuid
+  versionNumber     Int      @map("version_number")
+  fiscalYear        Int      @map("fiscal_year")
+  startPeriod       DateTime @map("start_period") @db.Date
+  endPeriod         DateTime @map("end_period") @db.Date
+  generatedBy       String?  @map("generated_by") @db.Uuid
+  isLocked          Boolean  @default(false) @map("is_locked")
+  notes             String?
+  integrityHash     String?  @map("integrity_hash")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  empresa           Empresa @relation(fields: [empresaId], references: [id])
+  reportTemplate    ReportTemplate? @relation(fields: [reportTemplateId], references: [id])
+  reportType        ReportType? @relation(fields: [reportTypeId], references: [id])
+  usuario           Usuario? @relation(fields: [generatedBy], references: [id])
+
+  lines             ReportVersionLine[]
+
+  @@map("report_versions")
+}
+
+model ReportVersionLine {
+  id               String   @id @default(uuid()) @db.Uuid
+  reportVersionId  String   @map("report_version_id") @db.Uuid
+  lineOrder        Int?     @map("line_order")
+  code             String?
+  title            String?
+  amount           Decimal? @db.Decimal(18, 2)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  reportVersion    ReportVersion @relation(fields: [reportVersionId], references: [id])
+
+  @@map("report_version_lines")
+}
+
+
+// ==========================================================
+// MAPA DEMONSTRAÇÕES
+// ==========================================================
+
+model MapaDemonstracoes {
+  id           Int       @id @default(autoincrement())
+  contaId      Int?      @map("conta_id")
+  tipo         String?
+  categoria    String?
+  excluidoAt   DateTime? @map("excluido_at")
+
+  conta        PlanoContas? @relation(fields: [contaId], references: [id])
+
+  @@map("mapa_demonstracoes")
+}
+
+// ==========================================================
+// TAGS - pode ser que seja removido
+// ==========================================================
+
+model Tag {
+  id          String @id @default(uuid()) @db.Uuid
+  empresaId   Int?   @map("empresa_id")
+  name        String
+
+  empresa      Empresa? @relation(fields: [empresaId], references: [id])
+  lancamentos  LancamentoItemTag[]
+
+  @@map("tags")
+}
+
+model LancamentoItemTag {
+  lancamentoItemId Int    @map("lancamento_item_id")
+  tagId            String @map("tag_id") @db.Uuid
+
+  lancamentoItem   LancamentoItem @relation(fields: [lancamentoItemId], references: [id])
+  tag              Tag @relation(fields: [tagId], references: [id])
+
+  @@id([lancamentoItemId, tagId])
+  @@map("lancamento_item_tags")
+}
+
+// ==========================================================
+// SPED 
+// ==========================================================
+
+model SpedMapping {
+  id           String @id @default(uuid()) @db.Uuid
+  contaId      Int    @map("conta_id")
+  spedCode     String @map("sped_code")
+  description  String?
+
+  conta        PlanoContas @relation(fields: [contaId], references: [id])
+
+  @@map("sped_mappings")
+}
+
+model SpedNatureza {
+  id           String @id @default(uuid()) @db.Uuid
+  code         String @unique
+  description  String
+
+  @@map("sped_natureza")
+}
+
+model SpedEntrega {
+  id             String    @id @default(uuid()) @db.Uuid
+  empresaId      Int       @map("empresa_id")
+  spedType       String?   @map("sped_type")
+  fiscalYear     Int?      @map("fiscal_year")
+  protocol       String?
+  receiptNumber  String?   @map("receipt_number")
+  deliveredAt    DateTime? @map("delivered_at")
+  status         String?
+
+  empresa        Empresa @relation(fields: [empresaId], references: [id])
+
+  @@map("sped_entregas")
+}
+
+model EcdArquivo {
+  id            String    @id @default(uuid()) @db.Uuid
+  empresaId     Int       @map("empresa_id")
+  fiscalYear    Int       @map("fiscal_year")
+  fileName      String?   @map("file_name")
+  fileHash      String?   @map("file_hash")
+  generatedBy   String?   @map("generated_by") @db.Uuid
+  generatedAt   DateTime  @default(now()) @map("generated_at")
+  signedAt      DateTime? @map("signed_at")
+  deliveredAt   DateTime? @map("delivered_at")
+  status        String?
+
+  empresa       Empresa @relation(fields: [empresaId], references: [id])
+  usuario       Usuario? @relation(fields: [generatedBy], references: [id])
+
+  assinaturas   AssinaturaDigital[]
+
+  @@map("ecd_arquivos")
+}
+
+
+
+// ==========================================================
+// USUÁRIOS - Regras e Permissões
+// ==========================================================
+
+model Usuario {
+  id             String    @id @default(uuid()) @db.Uuid
+  nome           String
+  email          String    @unique
+  passwordHash   String    @map("password_hash")
+  isActive       Boolean   @default(true) @map("is_active")
+  lastLoginAt    DateTime? @map("last_login_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  sessoes              UsuarioSessao[]
+  empresas             EmpresaUsuario[]
+  reportVersions       ReportVersion[]
+  ecdArquivos          EcdArquivo[]
+  assinaturasDigitais  AssinaturaDigital[]
+  auditLogs            AuditLog[]
+
+  @@map("usuarios")
+}
+
+
+model Regra {
+  id      String @id @default(uuid()) @db.Uuid
+  code    String @unique
+  name    String
+
+  permissoes      RegraPermissao[]
+  empresaUsuarios EmpresaUsuario[]
+
+  @@map("regras")
+}
+
+model Permissao {
+  id          String @id @default(uuid()) @db.Uuid
+  code        String @unique
+  descricao   String?
+
+  regras       RegraPermissao[]
+
+  @@map("permissoes")
+}
+
+model RegraPermissao {
+  roleId        String @map("role_id") @db.Uuid
+  permissionId  String @map("permission_id") @db.Uuid
+
+  role          Regra @relation(fields: [roleId], references: [id])
+  permission    Permissao @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+  @@map("regra_permissao")
+}
+
+model EmpresaUsuario {
+  userId     String @map("user_id") @db.Uuid
+  empresaId  Int    @map("empresa_id")
+  roleId     String? @map("role_id") @db.Uuid
+
+  usuario    Usuario @relation(fields: [userId], references: [id])
+  regra      Regra? @relation(fields: [roleId], references: [id])
+  empresa    Empresa @relation(fields: [empresaId], references: [id])
+
+  @@id([userId, empresaId])
+  @@map("empresa_usuario")
+}
+
+model UsuarioSessao {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  token       String   @unique
+  ipAddress   String?  @map("ip_address") @db.Inet
+  userAgent   String?  @map("user_agent")
+  expiresAt   DateTime @map("expires_at")
+  revoked     Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  usuario     Usuario @relation(fields: [userId], references: [id])
+
+  @@map("usuario_sessoes")
+}
+
+
+model EmpresaConfiguracao {
+  empresaId                     Int      @id @map("empresa_id")
+  permitirDinheiroNegativo     Boolean  @default(false) @map("permitir_dinheiro_negativo")
+  periodoFechamentoAutomatico  Boolean  @default(false) @map("periodo_fechamento_automatico")
+  defaultReportTemplate        String?  @map("default_report_template") @db.Uuid
+  createdAt                    DateTime @default(now()) @map("created_at")
+
+  empresa        Empresa @relation(fields: [empresaId], references: [id])
+  reportTemplate ReportTemplate? @relation(fields: [defaultReportTemplate], references: [id])
+
+  @@map("empresa_configuracao")
+}
+
+
+// ==========================================================
+// AUDIT LOGS
+// ==========================================================
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String?  @map("user_id") @db.Uuid
+  entityName  String?  @map("entity_name")
+  entityId    String?  @map("entity_id")
+  action      String?
+  oldData     Json?    @map("old_data")
+  newData     Json?    @map("new_data")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  usuario     Usuario? @relation(fields: [userId], references: [id])
+
+
+  @@map("audit_logs")
+}
+
+
+// ==========================================================
+// CERTIFICADOS DIGITAIS
+// ==========================================================
+
+model CertificadoDigital {
+  id               String    @id @default(uuid()) @db.Uuid
+  empresaId        Int       @map("empresa_id")
+  certificateName  String?   @map("certificate_name")
+  serialNumber     String?   @map("serial_number")
+  validFrom        DateTime? @map("valid_from") @db.Date
+  validUntil       DateTime? @map("valid_until") @db.Date
+  issuer           String?
+  encryptedPfx     Bytes?    @map("encrypted_pfx")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  empresa          Empresa @relation(fields: [empresaId], references: [id])
+
+  assinaturas      AssinaturaDigital[]
+
+  @@map("certificados_digitais")
+}
+
+
+
+model AssinaturaDigital {
+  id              String   @id @default(uuid()) @db.Uuid
+  ecdFileId       String   @map("ecd_file_id") @db.Uuid
+  signedBy        String?  @map("signed_by") @db.Uuid
+  certificateId   String?  @map("certificate_id") @db.Uuid
+  signatureHash   String   @map("signature_hash")
+  signedAt        DateTime @default(now()) @map("signed_at")
+
+  ecdArquivo      EcdArquivo @relation(fields: [ecdFileId], references: [id])
+  usuario         Usuario? @relation(fields: [signedBy], references: [id])
+  certificado     CertificadoDigital? @relation(fields: [certificateId], references: [id])
+
+  @@map("assinaturas_digitais")
+}
+
+
+
+// ==========================================================
+// JOBS
+// ==========================================================
+
+model Job {
+  id           String    @id @default(uuid()) @db.Uuid
+  queueName    String?   @map("queue_name")
+  payload      Json?
+  status       String    @default("PENDING")
+  retries      Int       @default(0)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  processedAt  DateTime? @map("processed_at")
+
+  @@map("jobs")
+}
+
+

@@ -1,0 +1,19 @@
+:root {
+	/* Pastel palette */
+	--ion-color-primary: #a3d5ff;
+	--ion-color-primary-rgb: 163,213,255;
+	--ion-color-secondary: #ffd9a3;
+	--ion-color-secondary-rgb: 255,217,163;
+	--ion-color-tertiary: #cde7d8;
+	--ion-color-tertiary-rgb: 205,231,216;
+	--ion-color-success: #b9f6c8;
+	--ion-color-danger: #ffb3b3;
+	--ion-color-warning: #fff1b8;
+	--ion-color-dark: #2e2e2e;
+	--ion-background-color: #fbfbfd;
+
+	--ion-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+}
+
+/* For information on how to create your own theme, please refer to:
+http://ionicframework.com/docs/theming/ */

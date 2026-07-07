@@ -1,0 +1,129 @@
+services:
+
+  postgres:
+    image: postgres:16
+    container_name: postgres-db
+
+    restart: always
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: contabilidade
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      
+    networks:
+      - backend   
+      
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin
+
+    restart: always
+
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+
+    ports:
+      - "8080:80"
+
+    depends_on:
+      - postgres
+      
+    networks:
+      - backend    
+
+  valkey:
+    image: valkey/valkey:8.0-alpine
+    container_name: valkey_server
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_data:/data
+    command: valkey-server --appendonly yes --requirepass "SuaSenhaSeguraAqui"
+    networks:
+      - backend
+
+  valkey-insight:
+    image: valkey/valkey-insight:latest
+    container_name: valkey_insight
+    restart: always
+    ports:
+      - "5540:5540"
+    volumes:
+      - valkey_insight_data:/db
+    networks:
+      - backend
+    depends_on:
+      - valkey
+
+  telegram-bot:
+    build:
+      context: ./bot-telegram
+
+    container_name: telegram_bot
+
+    restart: unless-stopped
+
+    env_file:
+      - ./bot-telegram/.env
+
+    # environment:
+    #   NODE_ENV: production
+
+    #   # caso utilize o banco
+    #   DATABASE_URL: postgresql://postgres:postgres@postgres:5432/contabilidade
+
+    #   # caso utilize o Valkey
+    #   VALKEY_HOST: valkey
+    #   VALKEY_PORT: 6379
+    #   VALKEY_PASSWORD: SuaSenhaSeguraAqui
+
+    # depends_on:
+    #   - postgres
+    #   - valkey      
+
+volumes:
+  valkey_data:
+    driver: local
+    
+  valkey_insight_data:
+    driver: local
+    
+  postgres_data:
+
+networks:
+  backend:
+    driver: bridge
+    
+  
+
+# PROBLEMA
+#  deixei comentado o container porque está com problema pra subir, 
+#  vou subir localmente mesmo, mas deixei o código aqui pra referência de 
+#  como seria a configuração do docker-compose
+#   api:
+#     build: .
+
+#     container_name: fastify-api
+
+#     restart: always
+
+#     ports:
+#       - "3000:3000"
+
+#     environment:
+#       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/contabilidade?schema=public
+
+#     depends_on:
+#       - postgres
+#    networks:
+#      - backend   
+

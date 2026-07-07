@@ -1,0 +1,7 @@
+{
+  "name": "pjla_contabil_front",
+  "integrations": {
+    "capacitor": {}
+  },
+  "type": "react-vite"
+}
